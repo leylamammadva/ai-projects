@@ -17,8 +17,9 @@ LogSentinel started in this repository and now lives in [leylamammadva/logsentin
 
 Classifies a text as **Positive, Negative, Neutral or Mixed**, names up to three emotions and quotes the phrases that support the decision. Each quoted phrase is checked against the text, and phrases that are not found are flagged as possibly invented.
 
-![Sentiment Analyzer demo](screenshots/sentiment1.png)
-*Screenshot of an earlier version, which showed a self-reported confidence score (see below).*
+**[▶ Live demo](https://leyla-sentiment.streamlit.app/)**: pick an example (sarcasm, negation, mixed, prompt injection) and enter your own free [Gemini API key](https://aistudio.google.com/apikey).
+
+![Sentiment Analyzer live demo](screenshots/sentiment-demo.png)
 
 **Design choices**
 - **Structured output.** The model returns a typed object (Pydantic), not free text.
