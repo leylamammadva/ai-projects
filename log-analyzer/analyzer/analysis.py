@@ -69,5 +69,5 @@ def is_grounded(line: str, log_text: str) -> bool:
     quote_lines = [_norm(q) for q in line.splitlines() if q.strip()]
     if not quote_lines:
         return False
-    log_lines = [_norm(l) for l in log_text.splitlines() if l.strip()]
+    log_lines = [_norm(row) for row in log_text.splitlines() if row.strip()]
     return all(_quote_matches_a_line(q, log_lines) for q in quote_lines)

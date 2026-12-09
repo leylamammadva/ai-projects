@@ -1,5 +1,5 @@
-langchain
-langchain-google-genai
-langchain-core
-streamlit
-python-dotenv
+langchain-core~=1.8.1
+langchain-google-genai~=4.5.0
+pydantic~=2.14.3
+python-dotenv~=1.2.4
+streamlit~=1.67.0

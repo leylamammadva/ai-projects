@@ -1,0 +1,10 @@
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[lint.per-file-ignores]
+# The system prompt is frozen: rewrapping it would change the text the evaluation was run with.
+"analyzer/analysis.py" = ["E501"]

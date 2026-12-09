@@ -1,2 +1,6 @@
-pytest>=8.0.0
-langchain-core
+# Only what the offline tests and the linter need (no API client, no UI).
+langchain-core~=1.8.1
+pydantic~=2.14.3
+pytest~=9.2.0
+python-dotenv~=1.2.4
+ruff~=0.17.6
