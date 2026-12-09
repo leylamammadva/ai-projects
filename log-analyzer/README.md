@@ -25,6 +25,7 @@ It treats the log as untrusted input and the LLM as a third party: sensitive val
 - [Getting started](#getting-started)
 - [Testing](#testing)
 - [Project structure](#project-structure)
+- [License](#license)
 
 ## Demo
 
