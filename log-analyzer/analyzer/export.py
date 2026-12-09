@@ -24,17 +24,20 @@ def _rows(analysis: Analysis, sent_text: str, show: Callable[[str], str]) -> lis
     ]
 
 
-def to_json(analysis: Analysis, sent_text: str, show: Callable[[str], str], meta: dict) -> str:
+def to_json(analysis: Analysis, sent_text: str, show: Callable[[str], str], meta: dict, facts: str = "") -> str:
     data = {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         **meta,
         "summary": show(analysis.summary),
+        "facts": show(facts).splitlines(),
         "findings": _rows(analysis, sent_text, show),
     }
     return json.dumps(data, indent=2, ensure_ascii=False)
 
 
-def to_markdown(analysis: Analysis, sent_text: str, show: Callable[[str], str], meta: dict) -> str:
+def to_markdown(
+    analysis: Analysis, sent_text: str, show: Callable[[str], str], meta: dict, facts: str = ""
+) -> str:
     rows = _rows(analysis, sent_text, show)
     counts = {s: sum(r["severity"] == s for r in rows) for s in SEVERITY_ORDER}
     lines = [
@@ -50,6 +53,8 @@ def to_markdown(analysis: Analysis, sent_text: str, show: Callable[[str], str], 
         "",
         show(analysis.summary),
     ]
+    if facts:
+        lines += ["", "## Facts computed by code", "", "```", show(facts), "```"]
     for i, r in enumerate(rows, 1):
         lines += [
             "",
