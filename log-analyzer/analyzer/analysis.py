@@ -52,6 +52,22 @@ def _norm(text: str) -> str:
     return " ".join(text.split()).lower()
 
 
+MIN_LINE_COVERAGE = 0.5  # the quote must cover at least half of the log line it comes from
+
+
+def _quote_matches_a_line(quote: str, log_lines: list[str]) -> bool:
+    return any(quote in line and len(quote) >= MIN_LINE_COVERAGE * len(line) for line in log_lines)
+
+
 def is_grounded(line: str, log_text: str) -> bool:
-    """True if the quoted line really appears in the log (a simple hallucination check)."""
-    return bool(line.strip()) and _norm(line) in _norm(log_text)
+    """True if the quoted text is (most of) a real log line: a simple hallucination check.
+
+    A short fragment such as "root" or "Failed" is not enough, because it would match
+    almost any log. Small omissions (for example a dropped timestamp) are tolerated.
+    A quote that spans several lines is grounded if every one of its lines is.
+    """
+    quote_lines = [_norm(q) for q in line.splitlines() if q.strip()]
+    if not quote_lines:
+        return False
+    log_lines = [_norm(l) for l in log_text.splitlines() if l.strip()]
+    return all(_quote_matches_a_line(q, log_lines) for q in quote_lines)

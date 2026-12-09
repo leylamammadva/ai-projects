@@ -38,3 +38,27 @@ def test_restore_returns_original_even_with_ten_or_more_tokens():
     out, mapping = redact(original)
     assert "PRIVATE_IP_10" in out
     assert restore(out, mapping) == original
+
+
+def test_ipv6_addresses_are_replaced_and_classified():
+    out, mapping = redact("from 2001:db8:85a3::8a2e:370:7334 and fe80::1 and ::1 and fd00::5")
+    assert "2001:db8" not in out and "fe80::1" not in out and "fd00::5" not in out
+    assert mapping["PUBLIC_IP_1"] == "2001:db8:85a3::8a2e:370:7334"
+    assert out.count("PRIVATE_IP_") == 3
+
+
+def test_ipv4_mapped_ipv6_is_replaced_as_one_address():
+    out, mapping = redact("client ::ffff:192.168.1.5 connected")
+    assert out == "client PRIVATE_IP_1 connected"
+    assert mapping["PRIVATE_IP_1"] == "::ffff:192.168.1.5"
+
+
+def test_timestamps_and_mac_addresses_are_not_treated_as_ipv6():
+    text = "2024-01-15 08:23:11 link up on aa:bb:cc:dd:ee:ff at 10:20:30.500"
+    assert redact(text) == (text, {})
+
+
+def test_ipv6_restore_round_trip():
+    original = "denied 2001:db8::42, allowed fe80::1"
+    out, mapping = redact(original)
+    assert restore(out, mapping) == original

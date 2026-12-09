@@ -47,3 +47,25 @@ def test_grounding_check():
     assert is_grounded("error database query timeout", log)
     assert not is_grounded("CRITICAL Ransomware detected", log)
     assert not is_grounded("   ", log)
+
+
+def test_short_fragment_is_not_grounded():
+    log = "Jan 15 02:11:03 sshd: Failed password for root from PUBLIC_IP_1 port 22 ssh2"
+    assert not is_grounded("root", log)
+    assert not is_grounded("Failed password", log)
+
+
+def test_quote_without_timestamp_is_grounded():
+    log = "Jan 15 02:11:03 sshd: Failed password for root from PUBLIC_IP_1 port 22 ssh2"
+    assert is_grounded("sshd: Failed password for root from PUBLIC_IP_1 port 22 ssh2", log)
+
+
+def test_quote_must_come_from_one_line_not_span_two():
+    log = "INFO user logged in\nERROR disk full"
+    assert not is_grounded("logged in ERROR disk", log)
+
+
+def test_multi_line_quote_is_grounded_only_if_every_line_is():
+    log = "ERROR disk full on /var\nERROR service stopped"
+    assert is_grounded("ERROR disk full on /var\nERROR service stopped", log)
+    assert not is_grounded("ERROR disk full on /var\nERROR ransomware detected", log)

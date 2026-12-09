@@ -1,3 +1,4 @@
+import hashlib
 import os
 
 import streamlit as st
@@ -20,6 +21,11 @@ st.caption(
     "detected by redaction, so do not upload logs you are not allowed to share."
 )
 
+api_key = os.getenv("GOOGLE_API_KEY", "").strip()
+key_missing = not api_key or api_key == "your-key-here"
+if key_missing:
+    st.error("GOOGLE_API_KEY is not set. Copy .env.example to .env and add your own key, then restart the app.")
+
 uploaded_file = st.file_uploader("Upload Log File", type=["log", "txt"])
 
 if uploaded_file:
@@ -38,18 +44,19 @@ if uploaded_file:
         )
         st.code("\n".join(suspicious), wrap_lines=True)
 
-    if st.button("🤖 Analyze with AI"):
+    # The result is kept in session_state, so it survives reruns (any widget change reruns the
+    # script). It is tied to the exact log text and redaction choice it was produced for.
+    run_key = hashlib.sha256(f"{redact_on}\n{log_text}".encode("utf-8")).hexdigest()
+
+    if st.button("🤖 Analyze with AI", disabled=key_missing):
         if redact_on:
             send_text, mapping = redact(log_text)
         else:
             send_text, mapping = log_text, {}
 
-        with st.expander("Text sent to the AI", expanded=True):
-            st.code(send_text, language=None, wrap_lines=True)
-
         llm = ChatGoogleGenerativeAI(
             model=os.getenv("MODEL_NAME", "gemini-2.5-flash"),
-            google_api_key=os.getenv("GOOGLE_API_KEY"),
+            google_api_key=api_key,
             temperature=0,
         )
         with st.spinner("AI is analyzing your logs..."):
@@ -58,6 +65,18 @@ if uploaded_file:
             except Exception as exc:
                 st.error(f"The analysis failed ({type(exc).__name__}). Check your API key, model name and quota.")
                 st.stop()
+        st.session_state["result"] = {
+            "key": run_key, "analysis": analysis, "send_text": send_text, "mapping": mapping,
+        }
+
+    result = st.session_state.get("result")
+    if result and result["key"] != run_key:
+        st.info("The file or the redaction setting changed. Run the analysis again to see results for it.")
+    elif result:
+        analysis, send_text, mapping = result["analysis"], result["send_text"], result["mapping"]
+
+        with st.expander("Text sent to the AI", expanded=True):
+            st.code(send_text, language=None, wrap_lines=True)
 
         def show(text: str) -> str:
             return restore(text, mapping) if mapping else text

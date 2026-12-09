@@ -19,9 +19,9 @@ A Streamlit app that uses Google Gemini through LangChain to analyze log files a
 The app also shows the exact text that is sent to the AI after redaction, so the user can check what leaves the machine.
 
 ## What makes it security-aware
-- **Privacy:** IP addresses and e-mails are pseudonymized before the log is sent to the API (`PRIVATE_IP_1`, `PUBLIC_IP_1`, `EMAIL_1`). Tokens are restored locally for display only. An expander in the UI shows the redacted text that was sent.
+- **Privacy:** IP addresses (IPv4 and IPv6) and e-mails are pseudonymized before the log is sent to the API (`PRIVATE_IP_1`, `PUBLIC_IP_1`, `EMAIL_1`). Tokens are restored locally for display only. An expander in the UI shows the redacted text that was sent.
 - **Prompt injection:** the log is untrusted input. It is wrapped in `<log>` tags, the system prompt says to treat it as data, tag-escape attempts are neutralized, and lines that look like instructions to an AI model trigger a warning.
-- **Hallucination check:** every finding must quote a log line. Lines that do not exist in the log are flagged in the UI.
+- **Hallucination check:** every finding must quote a log line. Quotes that are not (most of) a real log line are flagged in the UI, so a short fragment such as `root` does not count as evidence.
 - **Structured output:** the model must return a typed object (Pydantic schema), not free text.
 - **Less noise:** the prompt asks the model to report repeated identical events (for example many failed logins from one IP) as one finding with the count and time range, and to keep different kinds of events separate.
 - **Careful wording:** the prompt asks the model not to state causes, intent or success unless the log shows it, and to use "likely" or "may" when inferring.
