@@ -9,6 +9,8 @@ Small AI projects built with Python, LangChain and the Gemini API.
 
 LLM-assisted security log triage with evidence you can verify. Findings quote the exact log line and are checked against the source, counts are computed by code, secrets, IPs and e-mails are pseudonymized before the log leaves the machine, and the prompt is hardened against injection. Includes offline tests, CI and a repeated-run model evaluation.
 
+**[▶ Live demo](https://logsentinel-demo.streamlit.app/)**
+
 LogSentinel started in this repository and now lives in [leylamammadva/logsentinel](https://github.com/leylamammadva/logsentinel) with its full history.
 
 ## 😊 AI Sentiment Analyzer
