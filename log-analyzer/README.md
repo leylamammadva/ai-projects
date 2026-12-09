@@ -48,14 +48,14 @@ Observed weaknesses:
 Note: these manual runs were done while the prompt was still being adjusted (grouping of repeated events, choice of the quoted line, cautious wording), so some rows may not reflect the final prompt. The sample logs are therefore not an independent test set. The comparison table below was produced with the final prompt; the manual runs in this table were not all repeated with it.
 
 ## Model comparison
-`python -m analyzer.compare` scores the models listed in `COMPARE_MODELS` against hand-written expectations (`data/expected.json`). Latest run with the final prompt, logs redacted before sending:
+`python -m analyzer.compare` scores the models listed in `COMPARE_MODELS` against hand-written expectations (`data/expected.json`). Latest run with the final prompt, the stricter grounding check and secret redaction, logs redacted before sending:
 
 | Model | Key events found | False alarms | Ungrounded findings | Errors | Mean time per log (s) |
 |---|---|---|---|---|---|
-| gemini-2.5-flash | 7/11 | 0 | 0 of 10 | 0 | 10.5 |
-| gemini-3.5-flash-lite | 8/11 | 0 | 0 of 8 | 0 | 9.6 |
+| gemini-2.5-flash | 8/11 | 0 | 0 of 9 | 0 | 5.1 |
+| gemini-3.5-flash-lite | 8/11 | 0 | 0 of 9 | 0 | 2.3 |
 
-Neither model produced false alarms or ungrounded findings. The two models matched a similar number of expected key events (7 and 8 of 11), which is too small a difference to rank them. In an earlier run with the same prompt, `gemini-2.5-flash` matched 8 of 11, so the score varies between runs. The metric compares expected phrases with the quoted line only, so a finding that describes an event but quotes a different line counts as a miss; the misses were not analysed individually. `gemini-3.5-flash-lite` uses fixed sampling defaults, so the temperature setting was ignored for it. One run per log, four synthetic logs: indicative only.
+Neither model produced false alarms or ungrounded findings, also under the stricter grounding check (a quote must cover most of one real log line). Both models matched 8 of 11 expected key events. In an earlier run with the same prompt, `gemini-2.5-flash` matched 7 of 11, so the score varies between runs and the models cannot be ranked. Response times also varied a lot between runs (an earlier run took about 10 s per log for both models). The metric compares expected phrases with the quoted line only, so a finding that describes an event but quotes a different line counts as a miss; the misses were not analysed individually. `gemini-3.5-flash-lite` uses fixed sampling defaults, so the temperature setting was ignored for it. One run per log, four synthetic logs: indicative only.
 
 ## Limitations
 - Redaction does not detect usernames, hostnames or secrets in unknown formats (for example a bare password with no `password=` label). A field like `token: expired` is redacted even though it is not a secret.
