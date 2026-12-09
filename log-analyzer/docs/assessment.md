@@ -18,7 +18,7 @@ A security operations team receives large volumes of logs (authentication, web, 
 ## Risks
 | Risk | Why it matters | Control in the prototype | Remaining gap |
 |---|---|---|---|
-| Data leakage | Logs contain IPs, e-mails and possibly secrets and are sent to a third-party API | IP and e-mail pseudonymization before sending | Usernames, hostnames and free-text secrets are not detected; contract and data-processing terms (GDPR) must be checked |
+| Data leakage | Logs contain IPs, e-mails and possibly secrets and are sent to a third-party API | Pseudonymization of secrets (known key formats, password/token fields, URL credentials), IPs and e-mails before sending | Usernames, hostnames and secrets in unknown formats are not detected; contract and data-processing terms (GDPR) must be checked |
 | Prompt injection | Attackers can write text into logs that tries to steer the model | Log wrapped in data tags, rule to treat it as data, tag-escape neutralization, heuristic warning | Heuristic detection can miss attacks; no guarantee against injection |
 | Hallucination | The model may report events that are not in the log | Each finding must quote a log line; lines not found in the log are flagged | A real quoted line can still be misinterpreted |
 | Missed events | A threat that the model overlooks gives false reassurance | Analyst review remains required | Not yet measured reliably; evaluation on a larger labelled set is pending |

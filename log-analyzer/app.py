@@ -15,9 +15,9 @@ st.set_page_config(page_title="AI Log Analyzer", page_icon="🔍")
 st.title("🔍 AI Log Analyzer")
 st.write("Upload a log file and get an AI-assisted analysis. Always verify the findings yourself.")
 
-redact_on = st.checkbox("Redact IP addresses and e-mails before sending to the AI (recommended)", value=True)
+redact_on = st.checkbox("Redact secrets, IP addresses and e-mails before sending to the AI (recommended)", value=True)
 st.caption(
-    "The log is sent to a third-party API. Usernames, hostnames and secrets in free text are not "
+    "The log is sent to a third-party API. Usernames, hostnames and secrets in unknown formats are not "
     "detected by redaction, so do not upload logs you are not allowed to share."
 )
 

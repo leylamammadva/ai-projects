@@ -19,7 +19,7 @@ A Streamlit app that uses Google Gemini through LangChain to analyze log files a
 The app also shows the exact text that is sent to the AI after redaction, so the user can check what leaves the machine.
 
 ## What makes it security-aware
-- **Privacy:** IP addresses (IPv4 and IPv6) and e-mails are pseudonymized before the log is sent to the API (`PRIVATE_IP_1`, `PUBLIC_IP_1`, `EMAIL_1`). Tokens are restored locally for display only. An expander in the UI shows the redacted text that was sent.
+- **Privacy:** secrets, IP addresses (IPv4 and IPv6) and e-mails are pseudonymized before the log is sent to the API (`SECRET_1`, `PRIVATE_IP_1`, `PUBLIC_IP_1`, `EMAIL_1`). Detected secrets: private key blocks, JWTs, AWS, GitHub, Google and Slack key formats, Bearer/Basic credentials, values of `password`/`token`/`api_key` style fields and passwords in URLs. The field name is kept (`password=SECRET_1`), so the model can still report a leaked credential. IPs and e-mails are restored locally for display only; secrets are never shown. An expander in the UI shows the redacted text that was sent.
 - **Prompt injection:** the log is untrusted input. It is wrapped in `<log>` tags, the system prompt says to treat it as data, tag-escape attempts are neutralized, and lines that look like instructions to an AI model trigger a warning.
 - **Hallucination check:** every finding must quote a log line. Quotes that are not (most of) a real log line are flagged in the UI, so a short fragment such as `root` does not count as evidence.
 - **Structured output:** the model must return a typed object (Pydantic schema), not free text.
@@ -58,7 +58,7 @@ Note: these manual runs were done while the prompt was still being adjusted (gro
 Neither model produced false alarms or ungrounded findings. The two models matched a similar number of expected key events (7 and 8 of 11), which is too small a difference to rank them. In an earlier run with the same prompt, `gemini-2.5-flash` matched 8 of 11, so the score varies between runs. The metric compares expected phrases with the quoted line only, so a finding that describes an event but quotes a different line counts as a miss; the misses were not analysed individually. `gemini-3.5-flash-lite` uses fixed sampling defaults, so the temperature setting was ignored for it. One run per log, four synthetic logs: indicative only.
 
 ## Limitations
-- Redaction does not detect usernames, hostnames or secrets in free text.
+- Redaction does not detect usernames, hostnames or secrets in unknown formats (for example a bare password with no `password=` label). A field like `token: expired` is redacted even though it is not a secret.
 - The injection warning is a heuristic and can miss cleverly worded attacks.
 - Four synthetic sample logs only: results are indicative, not statistically significant.
 - LLM output can vary between runs, including severity ratings. Findings must be verified by an analyst.
