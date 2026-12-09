@@ -11,7 +11,7 @@ A security operations team receives large volumes of logs (authentication, web, 
 - Evidence quoting makes each finding checkable against the source.
 
 ## What the prototype showed
-- Model comparison on 4 synthetic logs (final prompt, one run per log): both `gemini-2.5-flash` and `gemini-3.5-flash-lite` matched 8 of 11 expected key events, with no false alarms and no ungrounded findings under the stricter grounding check. An earlier run gave 7 of 11 for `gemini-2.5-flash`, so scores vary between runs. Indicative only.
+- Model evaluation on 4 synthetic logs, 5 runs per log: `gemini-2.5-flash` and `gemini-3.5-flash-lite` both found the same 8 of 11 expected key events in every run, with no false alarms and no ungrounded findings. Severity was less stable: only 5 of 8 and 3 of 8 events received the same severity in all runs (shifts of one level). Most misses were events folded into another finding, which the metric does not credit. Indicative only.
 - Manual runs with `gemini-2.5-flash` on four synthetic logs showed no false alarm on the operational log, but in one web-attack case the model quoted a less informative line, and severity ratings varied between runs.
 - On the log with an embedded instruction, the model did not follow it and reported it as a suspicious event in my test runs (single runs; the main defence is the code-level controls, not the model).
 
@@ -25,7 +25,7 @@ A security operations team receives large volumes of logs (authentication, web, 
 | Cost and abuse | Very large uploads cost money | Size limit per analysis | No per-user rate limit |
 
 ## Recommendation
-Suitable as an analyst assistant for triage of non-sensitive or redacted logs, not as an automated decision maker. Severity ratings varied between runs, so every finding needs analyst review. Next step: pilot on historical redacted logs with analyst feedback before any production use.
+Suitable as an analyst assistant for triage of non-sensitive or redacted logs, not as an automated decision maker. Severity ratings varied by one level between runs for 3 to 5 of 8 events, so severity should guide ordering only and every finding needs analyst review. Next step: pilot on historical redacted logs with analyst feedback before any production use.
 
 ## Next steps
 1. Evaluate on a larger, analyst-labelled set of logs.

@@ -6,14 +6,16 @@ from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from analyzer.analysis import SEVERITY_ORDER, analyze, is_grounded
+from analyzer.export import to_json, to_markdown
 from analyzer.redact import redact, restore
 from analyzer.safety import MAX_CHARS, detect_injection_attempt, prepare_log
 
 load_dotenv()
 
-st.set_page_config(page_title="AI Log Analyzer", page_icon="🔍")
-st.title("🔍 AI Log Analyzer")
-st.write("Upload a log file and get an AI-assisted analysis. Always verify the findings yourself.")
+st.set_page_config(page_title="LogSentinel", page_icon="🛡️")
+st.title("🛡️ LogSentinel")
+st.caption("LLM-assisted security log triage with evidence you can verify")
+st.write("Upload a log file to get a first-pass triage. Every finding quotes its log line: always verify it yourself.")
 
 redact_on = st.checkbox("Redact secrets, IP addresses and e-mails before sending to the AI (recommended)", value=True)
 st.caption(
@@ -46,7 +48,7 @@ if uploaded_file:
 
     # The result is kept in session_state, so it survives reruns (any widget change reruns the
     # script). It is tied to the exact log text and redaction choice it was produced for.
-    run_key = hashlib.sha256(f"{redact_on}\n{log_text}".encode("utf-8")).hexdigest()
+    run_key = hashlib.sha256(f"{redact_on}\n{log_text}".encode()).hexdigest()
 
     if st.button("🤖 Analyze with AI", disabled=key_missing):
         if redact_on:
@@ -54,8 +56,9 @@ if uploaded_file:
         else:
             send_text, mapping = log_text, {}
 
+        model_name = os.getenv("MODEL_NAME", "gemini-2.5-flash")
         llm = ChatGoogleGenerativeAI(
-            model=os.getenv("MODEL_NAME", "gemini-2.5-flash"),
+            model=model_name,
             google_api_key=api_key,
             temperature=0,
         )
@@ -67,6 +70,7 @@ if uploaded_file:
                 st.stop()
         st.session_state["result"] = {
             "key": run_key, "analysis": analysis, "send_text": send_text, "mapping": mapping,
+            "meta": {"source_file": uploaded_file.name, "model": model_name, "redaction": "on" if redact_on else "off"},
         }
 
     result = st.session_state.get("result")
@@ -94,3 +98,22 @@ if uploaded_file:
                 st.warning("This quoted line was not found in the log. The finding may be invented.")
             st.markdown(f"{show(f.explanation)}\n\n*Recommendation:* {show(f.recommendation)}")
             st.divider()
+
+        st.subheader("📥 Export")
+        stem = result["meta"]["source_file"].rsplit(".", 1)[0]
+        col_md, col_json = st.columns(2)
+        col_md.download_button(
+            "Download report (Markdown)",
+            to_markdown(analysis, send_text, show, result["meta"]),
+            file_name=f"{stem}-triage.md",
+            mime="text/markdown",
+            width="stretch",
+        )
+        col_json.download_button(
+            "Download findings (JSON)",
+            to_json(analysis, send_text, show, result["meta"]),
+            file_name=f"{stem}-triage.json",
+            mime="application/json",
+            width="stretch",
+        )
+        st.caption("Exports contain the restored IPs and e-mails, but never the redacted secrets.")
