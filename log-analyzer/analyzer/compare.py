@@ -5,6 +5,7 @@ Settings in .env:
 COMPARE_MODELS=gemini-2.5-flash,gemini-3.5-flash-lite   (use model names that exist for your API key)
 COMPARE_RUNS=5     how many times each log is analyzed per model
 COMPARE_DELAY=3    seconds between API calls (rate limits)
+COMPARE_FACTS=1    1: give the model code-computed facts (as the app does), 0: the original prompt only
 """
 import json
 import os
@@ -13,16 +14,38 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from analyzer.analysis import analyze
 from analyzer.metrics import consistency, matched_severities, score
+from analyzer.pipeline import triage
 from analyzer.redact import redact
 
 load_dotenv()
 
 SUM_KEYS = ("found", "total", "false_alarms", "ungrounded", "n_findings")
+RETRY_WAITS = (20, 60, 120)  # seconds; on top of the client's own short retries
+_TRANSIENT = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded", "high demand")
 
 
-def run_model(llm, model: str, logs: dict, expected: dict, runs: int, delay: float) -> dict:
+def is_transient(exc: Exception) -> bool:
+    """Server overload or rate limit: worth waiting and trying again."""
+    return any(marker in str(exc) for marker in _TRANSIENT)
+
+
+def with_retries(call, waits=RETRY_WAITS, sleep=time.sleep):
+    """Run call(); on a transient error wait and try again, so that a busy API does not
+    count as a model failure. Other errors are raised at once."""
+    for wait in (*waits, None):
+        try:
+            return call()
+        except Exception as exc:
+            if wait is None or not is_transient(exc):
+                raise
+            print(f"  transient error ({type(exc).__name__}), retrying in {wait}s")
+            sleep(wait)
+
+
+def run_model(
+    llm, model: str, logs: dict, expected: dict, runs: int, delay: float, use_facts: bool = True
+) -> dict:
     agg = {k: 0 for k in SUM_KEYS}
     agg.update(errors=0, calls=0, secs=[], found_per_run=[0] * runs,
                phrases=0, found_every_run=0, severity_checked=0, severity_stable=0, unstable={})
@@ -32,7 +55,8 @@ def run_model(llm, model: str, logs: dict, expected: dict, runs: int, delay: flo
             start = time.time()
             agg["calls"] += 1
             try:
-                result = analyze(logs[name], llm)
+                text = logs[name]
+                result = with_retries(lambda text=text: triage(text, llm, use_facts=use_facts)).analysis
                 s = score(result, logs[name], exp)
                 for k in SUM_KEYS:
                     agg[k] += s[k]
@@ -54,11 +78,12 @@ def run_model(llm, model: str, logs: dict, expected: dict, runs: int, delay: flo
     return agg
 
 
-def report(rows: list, n_logs: int, runs: int) -> str:
+def report(rows: list, n_logs: int, runs: int, use_facts: bool = True) -> str:
     lines = [
         "# Model comparison",
         "",
-        f"{n_logs} sample logs, {runs} runs per log and model, temperature 0, logs redacted before sending.",
+        f"{n_logs} sample logs, {runs} runs per log and model, temperature 0, logs redacted before sending, "
+        + ("code-computed facts given to the model." if use_facts else "no facts (original prompt only)."),
         "",
         "| Model | Key events found per run (mean, min-max) | Found in every run | Same severity in every run "
         "| False alarms | Ungrounded findings | Errors | Mean time per call (s) |",
@@ -100,17 +125,19 @@ def main() -> None:
     models = [m.strip() for m in os.getenv("COMPARE_MODELS", "gemini-2.5-flash").split(",") if m.strip()]
     runs = max(1, int(os.getenv("COMPARE_RUNS", "5")))
     delay = float(os.getenv("COMPARE_DELAY", "3"))
+    use_facts = os.getenv("COMPARE_FACTS", "1") != "0"
     expected = json.loads(Path("data/expected.json").read_text(encoding="utf-8"))
     logs = {name: redact(Path("sample_logs", name).read_text(encoding="utf-8"))[0] for name in expected}
 
     rows = []
     for model in models:
         llm = ChatGoogleGenerativeAI(model=model, google_api_key=os.getenv("GOOGLE_API_KEY"), temperature=0)
-        rows.append((model, run_model(llm, model, logs, expected, runs, delay)))
+        rows.append((model, run_model(llm, model, logs, expected, runs, delay, use_facts)))
 
-    text = report(rows, len(expected), runs)
+    text = report(rows, len(expected), runs, use_facts)
     Path("results").mkdir(exist_ok=True)
-    Path("results/model_comparison.md").write_text(text, encoding="utf-8")
+    name = "model_comparison.md" if use_facts else "model_comparison_no_facts.md"
+    Path("results", name).write_text(text, encoding="utf-8")
     print(text)
 
 

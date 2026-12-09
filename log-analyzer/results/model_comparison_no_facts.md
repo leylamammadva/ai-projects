@@ -1,6 +1,6 @@
 # Model comparison
 
-4 sample logs, 5 runs per log and model, temperature 0, logs redacted before sending.
+4 sample logs, 5 runs per log and model, temperature 0, logs redacted before sending, no facts (original prompt only).
 
 | Model | Key events found per run (mean, min-max) | Found in every run | Same severity in every run | False alarms | Ungrounded findings | Errors | Mean time per call (s) |
 |---|---|---|---|---|---|---|---|

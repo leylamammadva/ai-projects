@@ -49,21 +49,24 @@ Full exported report: [docs/example-report.md](docs/example-report.md). On [`sam
 
 ```mermaid
 flowchart LR
-    A[Log file] --> B[Decode safely<br/>and cap size]
+    A[Log file] --> B[Decode safely,<br/>cap size]
     B --> C[Pseudonymize secrets,<br/>IPs and e-mails]
-    C --> D[Flag lines that look<br/>like injection]
-    D --> E[Gemini, log wrapped<br/>in data tags]
-    E --> F[Typed result<br/>Pydantic schema]
-    F --> G[Check each quote<br/>against the log]
-    G --> H[Restore IPs and e-mails<br/>locally for display]
+    C --> D[Compute facts<br/>with code]
+    C --> E[Collapse repeated lines,<br/>split into parts]
+    D --> F[Gemini: facts + log<br/>in data tags]
+    E --> F
+    F --> G[Typed findings,<br/>merged across parts]
+    G --> H[Check each quote<br/>against the log]
+    H --> I[Display and export,<br/>IPs restored locally]
 ```
 
-1. **Input.** The file is decoded with invalid bytes replaced and capped at 60,000 characters.
-2. **Redaction.** Secrets, IP addresses and e-mails are replaced with stable tokens (`SECRET_1`, `PUBLIC_IP_1`, `EMAIL_1`). The same value always gets the same token, so the model can still count repeated attempts from one source. The UI shows the exact text that is sent.
-3. **Analysis.** The model must return a typed object: a summary and findings with severity, category, quoted line, explanation and one recommendation.
-4. **Verification.** Each quoted line is checked against the log. Findings whose evidence cannot be found are flagged as possibly invented.
-5. **Display.** IPs and e-mails are restored locally. Secrets are never shown again.
-6. **Export.** The triage can be downloaded as a Markdown report or as JSON for a ticketing system. Exports never contain redacted secrets.
+1. **Input.** The file is decoded with invalid bytes replaced. Uploads are capped at 5 million characters.
+2. **Redaction.** Secrets, IP addresses and e-mails are replaced with stable tokens (`SECRET_1`, `PUBLIC_IP_1`, `EMAIL_1`). The same value always gets the same token, so repeated attempts from one source stay visible. The UI shows the exact text that is sent.
+3. **Facts.** Code, not the model, counts what LLMs often get wrong, over the whole log: failed logins per source with users and time range, a successful login after failures, account changes such as `useradd`, HTTP status codes and suspicious requests per client (SQL injection, path traversal, sensitive paths), and log levels. The facts are shown immediately, without any API call, and given to the model as context.
+4. **Large logs.** Lines that repeat a pattern at least 5 times are collapsed: the first and last line stay verbatim and the lines in between become a count. If the log is still larger than 60,000 characters, it is split on line boundaries and up to 5 parts are analyzed. Findings that quote the same line are merged.
+5. **Analysis.** The model must return a typed object: a summary and findings with severity, category, quoted line, explanation and one recommendation.
+6. **Verification.** Each quoted line is checked against the full log. Findings whose evidence cannot be found are flagged as possibly invented.
+7. **Display and export.** IPs and e-mails are restored locally; secrets are never shown again. The triage can be downloaded as a Markdown report or as JSON for a ticketing system.
 
 ## Security controls
 
@@ -75,27 +78,31 @@ flowchart LR
 | **Unreliable free-text output** | Structured output against a Pydantic schema with fixed severity and category values. |
 | **Alert noise** | Repeated identical events are reported once, with the count and time range. Different kinds of events stay separate. |
 | **Overstated conclusions** | The prompt forbids claims about cause, intent or success that the log does not show, and asks for "likely" or "may" when inferring. |
-| **Cost and abuse** | Size cap per analysis. The analysis runs only on an explicit click, and its result is cached for the session. |
+| **Wrong counts and time ranges** | Counts, sources, users and time ranges are computed by code over the whole log and given to the model as facts. Values copied from the log into the facts are shortened and stripped of tags, because they are attacker-controlled. |
+| **Cost and abuse** | Upload size cap, at most 60,000 characters per call and 5 calls per file. The analysis runs only on an explicit click, and its result is cached for the session. |
 
 ## Evaluation
 
 `python -m analyzer.compare` runs every model in `COMPARE_MODELS` several times on each sample log and scores the output against hand-written expectations in [`data/expected.json`](data/expected.json).
 
-Each model analyzed each of the four logs **5 times** (40 calls in total, no errors). Final prompt, stricter grounding check, logs redacted before sending.
+Each model analyzed each of the four logs **5 times**, once without and once with the code-computed facts (80 calls in total). Final prompt, stricter grounding check, logs redacted before sending. Transient API errors (503, 429) are retried with a wait, so a busy API does not count as a model failure.
 
-| Model | Key events per run | Found in every run | Same severity in every run | False alarms | Ungrounded findings | Mean time per call |
-|---|---|---|---|---|---|---|
-| gemini-2.5-flash | 8/11 (8 in all runs) | 8/11 | 5/8 | 0 | 0 of 45 | 22.7 s |
-| gemini-3.5-flash-lite | 8/11 (8 in all runs) | 8/11 | 3/8 | 0 | 0 of 45 | 3.1 s |
+| Model | Facts | Key events per run (min-max) | Found in every run | Same severity in every run | False alarms | Ungrounded findings | Mean time per call |
+|---|---|---|---|---|---|---|---|
+| gemini-2.5-flash | no | 8.0/11 (8-8) | 8/11 | 5/8 | 0 | 0 of 45 | 22.7 s |
+| gemini-2.5-flash | **yes** | **8.6/11** (8-9) | 7/11 | **9/9** | 0 | 0 of 53 | 4.1 s |
+| gemini-3.5-flash-lite | no | 8.0/11 (8-8) | 8/11 | 3/8 | 0 | 0 of 45 | 3.1 s |
+| gemini-3.5-flash-lite | **yes** | **8.8/11** (8-9) | 8/11 | **7/9** | 0 | 0 of 54 | 3.8 s |
 
 **Findings**
-- **Detection was stable.** Both models found the same 8 key events in every run, with no false alarms and no ungrounded quotes in 90 findings.
-- **Severity was not stable.** Only 5 of 8 (`gemini-2.5-flash`) and 3 of 8 (`gemini-3.5-flash-lite`) events got the same severity in all five runs. The shifts were always one level, for example `useradd backdoor` rated Critical in some runs and High in others, and the injection line High or Medium. Severity should be treated as a hint for ordering, not as a decision.
-- **The three "misses" are mostly a metric artifact.** The metric only checks the quoted line. The failed SSH logins and the `OR '1'='1'` injection were folded into another finding, as the grouping rule asks, and the database query timeout was mentioned only in the summary. Scoring the explanation text as well would give a fairer recall figure.
-- **Speed differs widely.** `gemini-3.5-flash-lite` was about 7 times faster. Response times also vary between days: an earlier single run took about 5 s per call for `gemini-2.5-flash`.
+- **Facts made severity much more consistent.** Events that got the same severity in all five runs went from 5 of 8 to 9 of 9 (`gemini-2.5-flash`) and from 3 of 8 to 7 of 9 (`gemini-3.5-flash-lite`). Without facts, shifts of one level were common, for example `useradd backdoor` rated Critical in some runs and High in others.
+- **Facts slightly raised detection.** The mean number of key events per run rose from 8.0 to 8.6 and 8.8 of 11. Runs became a little less uniform, though: with facts, `gemini-2.5-flash` found 7 events in every run instead of 8, because some events appeared in some runs only.
+- **No false alarms and no ungrounded quotes** in any of the 197 findings, with or without facts. The models reported somewhat more findings with facts (53 and 54 instead of 45).
+- **Most "misses" are a metric artifact.** The metric only checks the quoted line. Events folded into another finding, as the grouping rule asks (the failed SSH logins, the `OR '1'='1'` probe), or mentioned only in the summary (the database query timeout) count as misses. Scoring the explanation text as well would give a fairer recall figure.
+- **Speed varies more with API load than with the model.** `gemini-2.5-flash` averaged 22.7 s per call in one session and 4.1 s in another.
 - `gemini-3.5-flash-lite` uses fixed sampling defaults, so the temperature setting is ignored for it.
 
-Full output: [results/model_comparison.md](results/model_comparison.md). Four synthetic logs: indicative only, not statistically significant.
+Full output: [with facts](results/model_comparison.md), [without facts](results/model_comparison_no_facts.md). Four synthetic logs and five runs each: indicative only, not statistically significant. The two conditions ran on different days, so API load differed too.
 
 ### Qualitative observations
 
@@ -122,7 +129,8 @@ Weaknesses seen during development:
 - **Small synthetic evaluation.** Four sample logs: results are indicative, not statistically significant.
 - **Non-deterministic output.** Results, including severity ratings, vary between runs.
 - **Grounding is not correctness.** A real quoted line can still be misinterpreted.
-- **Large logs are truncated** at 60,000 characters rather than analyzed in parts.
+- **Very large logs are only partly analyzed by the model.** After collapsing repeats, at most 5 parts of 60,000 characters are sent; the app says how many parts were skipped. The facts still cover the whole log.
+- **Facts know a few formats only:** SSH and sudo (syslog), web server access logs (combined format) and common log levels. Other formats get no facts and are analyzed by the model alone.
 - Not intended for production use.
 
 An applicability assessment for a financial services SOC, with risks and next steps, is in [docs/assessment.md](docs/assessment.md).
@@ -155,6 +163,7 @@ Try it with the synthetic logs in [`sample_logs/`](sample_logs/).
 | `COMPARE_MODELS` | Comma-separated models for the evaluation script | `gemini-2.5-flash` |
 | `COMPARE_RUNS` | Runs per log and model in the evaluation | `5` |
 | `COMPARE_DELAY` | Seconds between evaluation API calls | `3` |
+| `COMPARE_FACTS` | `1`: give the model code-computed facts, as the app does; `0`: original prompt only | `1` |
 
 ## Testing
 
@@ -163,7 +172,7 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-The tests run offline: the LLM is replaced by a fake, so no API key is needed. They cover redaction (including false-positive cases such as timestamps, MAC addresses and `PWD=` in sudo logs), tag neutralization, injection detection, the grounding check, scoring and the evaluation script. CI runs `ruff` and the tests on Python 3.11, 3.12 and 3.13 on every push.
+The tests run offline: the LLM is replaced by a fake, so no API key is needed. They cover redaction (including false-positive cases such as timestamps, MAC addresses and `PWD=` in sudo logs), tag neutralization, injection detection, fact extraction (including attacker-controlled values), collapsing and splitting of large logs, merging of parts, the grounding check, scoring and the evaluation script. CI runs `ruff` and the tests on Python 3.11, 3.12 and 3.13 on every push.
 
 ```bash
 ruff check .
@@ -178,6 +187,9 @@ log-analyzer/
 │   ├── analysis.py        prompt, structured output, grounding check
 │   ├── redact.py          pseudonymization of secrets, IPs and e-mails
 │   ├── safety.py          size limit, tag neutralization, injection heuristic
+│   ├── facts.py           deterministic facts: logins, accounts, HTTP, levels
+│   ├── condense.py        collapse repeated lines, split large logs
+│   ├── pipeline.py        facts + condense + analysis + merge, used by app and evaluation
 │   ├── export.py          Markdown and JSON report export
 │   ├── metrics.py         scoring and run-to-run consistency
 │   └── compare.py         model evaluation script

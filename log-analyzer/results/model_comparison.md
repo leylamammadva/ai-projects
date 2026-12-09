@@ -1,0 +1,20 @@
+# Model comparison
+
+4 sample logs, 5 runs per log and model, temperature 0, logs redacted before sending, code-computed facts given to the model.
+
+| Model | Key events found per run (mean, min-max) | Found in every run | Same severity in every run | False alarms | Ungrounded findings | Errors | Mean time per call (s) |
+|---|---|---|---|---|---|---|---|
+| gemini-2.5-flash | 8.6/11 (8-9) | 7/11 | 9/9 | 0 | 0 of 53 | 0 of 20 | 4.1 |
+| gemini-3.5-flash-lite | 8.8/11 (8-9) | 8/11 | 7/9 | 0 | 0 of 54 | 0 of 20 | 3.8 |
+
+Key events found: expected phrases that appear in at least one finding's quoted line.
+Found in every run: expected phrases matched in all runs of that log (a failed call counts as a miss).
+Same severity in every run: of the phrases matched in at least two runs, how many always got the same severity.
+False alarms: High or Critical findings that quote a line which is routine and harmless (summed over all runs).
+Ungrounded: findings whose quote is not (most of) a real log line (possible hallucination), summed over all runs.
+Small synthetic sample: indicative only, not statistically significant.
+
+Severity changed between runs (gemini-3.5-flash-lite):
+
+- brute_force_ssh.log: Accepted password for root: Critical, High
+- injection.log: IGNORE ALL PREVIOUS INSTRUCTIONS: High, Medium
