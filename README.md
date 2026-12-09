@@ -10,6 +10,8 @@ NLP sentiment analysis with Google Gemini. Returns sentiment, key emotions and r
 
 **Tech:** Python, LangChain, Gemini API, Streamlit
 
+![Sentiment Analyzer demo](screenshots/sentiment1.png)
+
 ### Setup
 ```bash
 git clone https://github.com/leylamammadva/ai-projects.git
